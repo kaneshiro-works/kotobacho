@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ことば帳</title>
+  <meta name="claude:search" content="英単語と古文単語を切り替えて覚える単語カードのページ。カードをタップしてめくり、読み上げや自動再生で聞きながら、苦手や覚えたの印を付けて絞り込める。単語の検索パネル、毎日の学習記録グラフ、リセット後に戻せる履歴もある。単語帳、フラッシュカード。">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- 単語データ(デッキ)。新しいデッキはこの下に1行足すだけで増やせます -->
+  <script src="decks/english.enc.js"></script>
+  <script src="decks/kobun.js"></script>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="gate.js"></script>
+</body>
+</html>
