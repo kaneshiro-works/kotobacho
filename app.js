@@ -152,7 +152,8 @@ window.KOTOBA_START = () => {
   function cloudSchedule() {
     if (!cloud.store || !cloud.pulledOnce) return;
     clearTimeout(cloud.timer);
-    cloud.timer = setTimeout(cloudFlush, 1200);
+    // 送る前に必ず最新を読み直して合わせる(スマホとPCで同時に使っても消し合わないように)
+    cloud.timer = setTimeout(cloudPull, 1200);
   }
 
   async function cloudFlush() {
@@ -203,7 +204,12 @@ window.KOTOBA_START = () => {
 
   // アカウントの記録を読み込み、この端末の記録と合わせる(新しいほうを使う)
   async function cloudPull() {
-    if (!cloud.store) return;
+    if (!cloud.store || cloud.pulling || cloud.writing) return;
+    cloud.pulling = true;
+    try { await cloudPullInner(); } finally { cloud.pulling = false; }
+    if (cloud.pulledOnce) cloudFlush();   // この端末にしかない新しい記録を送る
+  }
+  async function cloudPullInner() {
     if (!cloud.pulledOnce) setCloudStatus('connecting');
     let snap;
     try {
@@ -270,16 +276,19 @@ window.KOTOBA_START = () => {
     if (merged.map(b => b.id).join() !== db.backups.map(b => b.id).join()) { db.backups = merged; changed = true; }
 
     db.owner = cloud.uid;
+    const firstPull = !cloud.pulledOnce;
     cloud.pulledOnce = true;
     stampChanges(true);
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {}
     if (changed) {
-      ui.session = {};
-      if (DECKS.some(d => d.id === db.activeDeck)) ui.deckId = db.activeDeck;
-      buildOrder();
+      if (firstPull) {
+        ui.session = {};
+        if (DECKS.some(d => d.id === db.activeDeck)) ui.deckId = db.activeDeck;
+        buildOrder();
+      }
+      // 使っている途中なら、今のカードと並び順はそのまま(印や記録だけ新しくする)
       render();
     }
-    cloudFlush();   // この端末にしかない新しい記録を送る
   }
 
   // Firebase(Firestore)に保存する場合の窓口。Claude の db と同じ形で使えるようにしてある。
@@ -344,6 +353,10 @@ window.KOTOBA_START = () => {
       await cloudPull();
     } catch (e) { setCloudStatus('local'); }
   }
+  // 開いている間は30秒ごとに、別の端末の記録を取り込む
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && cloud.store && cloud.pulledOnce) cloudPull();
+  }, 30000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && cloud.pulledOnce && !cloud.writing) cloudPull();
   });
