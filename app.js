@@ -1148,9 +1148,23 @@ window.KOTOBA_START = () => {
           setMark('star', item.id, on);
           // ★苦手を付けたら「わからない」も押したことにする
           if (on && !(ui.session[item.id] && ui.session[item.id].result === 'miss')) judge(item.id, 'miss');
+          if (on) ui.flash = 'miss';
+          render();
+          if (ui.flipped) setFlipped(true);
+          // 付けたときは次のカードへ(外したときはそのまま)
+          if (on) setTimeout(() => { if (current() === item) go(1); }, 350);
         }
-        render(); return;
-      case 'learned': if (item) setMark('learned', item.id, !isLearned(item.id)); render(); return;
+        return;
+      case 'learned': {
+        if (!item) return;
+        const on = !isLearned(item.id);
+        setMark('learned', item.id, on);
+        if (on) ui.flash = 'ok';
+        render();
+        if (ui.flipped) setFlipped(true);
+        if (on) setTimeout(() => { if (current() === item) go(1); }, 350);
+        return;
+      }
       case 'shuffle':
         // 押すたびに、全体を新しく混ぜ直して1枚目から
         ui.shuffle = true; stopSpeech(); buildOrder(); render(); onCardShown(); toast('新しくシャッフルしました'); return;
@@ -1170,7 +1184,7 @@ window.KOTOBA_START = () => {
         if (!item) return;
         const recorded = judge(item.id, el.dataset.r);
         if (recorded) ui.flash = el.dataset.r;
-        if (recorded && !ui.flipped) { render(); setTimeout(() => setFlipped(true), 30); return; }
+        // 押したら(表でも裏でも)すぐ次のカードへ
         render();
         if (ui.flipped) setFlipped(true);
         if (recorded) setTimeout(() => { if (current() === item) go(1); }, 350);
