@@ -5,6 +5,8 @@
 */
 window.KOTOBA_START = () => {
   'use strict';
+  if (window.__kotobaAppRunning) return;   // 二重に動かない
+  window.__kotobaAppRunning = true;
   const PROFILE = window.KOTOBA_PROFILE || 'ゲスト';
   const profileHex = Array.from(new TextEncoder().encode(PROFILE)).map(b => b.toString(16).padStart(2, '0')).join('');
 

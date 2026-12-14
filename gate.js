@@ -27,7 +27,7 @@
   }
   async function openDecks(key) {
     const enc = window.KOTOBA_ENCRYPTED;
-    if (!enc) return true;
+    if (!enc || window.__kotobaDecksOpened) return true;   // 2回開いて同じ単語帳が2つ並ばないように
     window.KOTOBA_DECKS = window.KOTOBA_DECKS || [];
     const opened = [];
     for (const d of enc.decks) {
@@ -35,6 +35,8 @@
       opened.push(JSON.parse(new TextDecoder().decode(plain)));
     }
     // 鍵つきデッキを先頭に(英単語が最初に来るように)
+    if (window.__kotobaDecksOpened) return true;
+    window.__kotobaDecksOpened = true;
     window.KOTOBA_DECKS = opened.concat(window.KOTOBA_DECKS);
     return true;
   }
@@ -90,6 +92,8 @@
   const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 20);
 
   function start(name) {
+    if (window.__kotobaStarted) return;   // 「はじめる」を2回押しても1回だけ動かす
+    window.__kotobaStarted = true;
     const g = document.getElementById('gate');
     if (g) g.remove();
     window.KOTOBA_PROFILE = name;
@@ -139,14 +143,21 @@
     const err = el.querySelector('.gate-err');
     const showErr = m => { err.textContent = m; err.hidden = false; };
     const ready = () => window.__kotobaOpening || Promise.resolve();
-    el.querySelectorAll('.gate-name').forEach(b => b.addEventListener('click', async () => { await ready(); enter(b.dataset.name); }));
+    el.querySelectorAll('.gate-name').forEach(b => b.addEventListener('click', async () => { if (b.disabled) return; b.disabled = true; await ready(); enter(b.dataset.name); }));
     // 名前を選ぶだけのとき(合言葉は入力済み)は、鍵つきデータを先に開いておく
     if (p.unlocked && window.KOTOBA_ENCRYPTED && !window.__kotobaOpened) {
       window.__kotobaOpened = true;
       window.__kotobaOpening = storedKey().then(k => k ? openDecks(k) : Promise.reject()).catch(() => relock());
     }
+    let busy = false;
+    const go = el.querySelector('.gate-go');
     form.addEventListener('submit', async e => {
       e.preventDefault();
+      if (busy) return;
+      busy = true; go.disabled = true; go.textContent = '開いています…';
+      try { await submit(); } finally { busy = false; go.disabled = false; go.textContent = 'はじめる'; }
+    });
+    async function submit() {
       const pass = p.unlocked ? null : form.pass.value.trim();
       if (pass !== null && sha256('kotobacho:' + pass) !== PASS_HASH) { showErr('合言葉がちがいます'); return; }
       const name = cleanName(form.name.value);
@@ -160,7 +171,7 @@
       }
       await ready();
       enter(name);
-    });
+    }
     const first = el.querySelector('input');
     if (first) first.focus();
   }
