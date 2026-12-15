@@ -436,20 +436,40 @@ window.KOTOBA_START = () => {
     }
   };
 
-  function buildOrder(keepId) {
+  // 1周の中で、もう出た単語(シャッフルで次へ進んだ単語)。閉じても別の端末でも続く
+  function placeOf() {
+    db.settings.place = db.settings.place || {};
+    return db.settings.place[ui.deckId] = db.settings.place[ui.deckId] || {};
+  }
+  const lapDone = () => new Set(placeOf().done || []);
+  function eligibleIds() {
     const { start, end } = range();
-    let ids = deck().items
+    return deck().items
       .filter(it => it.id >= start && it.id <= end && passes(it, ui.filter))
       .map(it => it.id);
-    if (ui.shuffle) {
-      // 今のカードを1番目にして、残りをすべて混ぜる(数えるのは1から)
-      const head = keepId != null && ids.includes(keepId) ? [keepId] : [];
-      ids = ids.filter(id => !head.includes(id));
-      for (let i = ids.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [ids[i], ids[j]] = [ids[j], ids[i]];
+  }
+  const shuffled = a => {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  };
+
+  function buildOrder(keepId) {
+    let ids = eligibleIds();
+    if (ui.shuffle === 'free') {
+      // ランダム:1周は関係なく、全部を混ぜる
+      ids = shuffled(ids);
+      keepId = null;
+    } else if (ui.shuffle) {
+      // 1周シャッフル:まだ出ていない単語だけを混ぜる。全部出たら新しい周
+      const done = lapDone();
+      let rest = ids.filter(id => !done.has(id));
+      if (!rest.length && ids.length) {
+        placeOf().done = [];
+        rest = ids.slice();
+        if (done.size) setTimeout(() => toast('1周しました！新しい周に入ります'), 0);
       }
-      ids = head.concat(ids);
+      ids = shuffled(rest);
+      keepId = null;
     }
     ui.order = ids;
     const keep = keepId != null ? ids.indexOf(keepId) : -1;
@@ -457,36 +477,55 @@ window.KOTOBA_START = () => {
     ui.flipped = false;
     savePlace();
   }
+  // シャッフル中、次へ進んだ単語を「出た」にする
+  function markDone(id) {
+    if (ui.shuffle !== 'lap' || id == null) return;
+    const p = placeOf();
+    if (p.back && p.back.includes(id)) { p.back = p.back.filter(x => x !== id); return; }
+    p.done = p.done || [];
+    if (!p.done.includes(id)) p.done.push(id);
+  }
+  // 周の進み具合(出た数+今のカード / 全体)
+  function lapCount() {
+    const ids = eligibleIds();
+    const done = lapDone();
+    const n = ids.filter(id => done.has(id)).length;
+    const cur = ui.order[ui.index];
+    return { pos: Math.min(ids.length, n + (cur != null && !done.has(cur) ? 1 : 0)), total: ids.length };
+  }
 
-  // 今の並び順と位置を単語帳ごとに保存(閉じても・別の端末でも続きから。シャッフルの1周が途中で変わらない)
+  // 今の並び順と位置を単語帳ごとに保存(閉じても・別の端末でも続きから)
   function savePlace() {
-    db.settings.place = db.settings.place || {};
-    db.settings.place[ui.deckId] = {
+    Object.assign(placeOf(), {
       filter: ui.filter,
       shuffle: ui.shuffle,
       order: ui.shuffle ? ui.order.slice() : null,
       id: ui.order[ui.index] || null
-    };
+    });
     save();
   }
   function restorePlace() {
     const p = (db.settings.place || {})[ui.deckId];
-    if (!p) { ui.filter = 'all'; ui.shuffle = false; buildOrder(); return; }
+    if (!p || !p.filter && p.shuffle === undefined) { ui.filter = 'all'; ui.shuffle = false; buildOrder(); return; }
     ui.filter = p.filter || 'all';
-    ui.shuffle = !!p.shuffle;
+    ui.shuffle = p.shuffle === true ? 'lap' : (p.shuffle || false);
     if (ui.shuffle && Array.isArray(p.order)) {
-      const { start, end } = range();
-      const ok = new Set(deck().items.filter(it => it.id >= start && it.id <= end && passes(it, ui.filter)).map(it => it.id));
+      const ok = new Set(eligibleIds());
+      const done = ui.shuffle === 'lap' ? lapDone() : new Set();
       const order = p.order.filter(id => ok.has(id));
-      if (order.length) {
-        // 保存後に増えた単語があれば後ろに足す
-        const inOrder = new Set(order);
-        ok.forEach(id => { if (!inOrder.has(id)) order.push(id); });
+      // 保存後に増えた単語・周に戻した単語があれば後ろに足す
+      const inOrder = new Set(order);
+      const extra = shuffled([...ok].filter(id => !inOrder.has(id) && !done.has(id)));
+      order.push(...extra);
+      const idx = order.indexOf(p.id);
+      if (order.length && idx >= 0) {
         ui.order = order;
-        ui.index = Math.max(0, order.indexOf(p.id));
+        ui.index = idx;
         ui.flipped = false;
         return;
       }
+      buildOrder();
+      return;
     }
     buildOrder(p.id);
   }
@@ -561,12 +600,24 @@ window.KOTOBA_START = () => {
     return true;
   }
 
+  // 復習から外した単語は、今の周にもう一度出す
+  // (今の並びの最後まで行って混ぜ直すとき、まだ出ていない単語と一緒にもう一度出る)
+  function returnToLap(id) {
+    const p = placeOf();
+    if (p.done) p.done = p.done.filter(x => x !== id);
+    if (ui.order[ui.index] === id) {
+      // 今見ているカードなら、次へ進んでも「出た」にしない
+      p.back = (p.back || []).filter(x => x !== id).concat(id);
+    }
+    save();
+  }
   function removeMiss(id) {
     const dd = data();
     const m = dd.miss[id];
     if (!m) return;
     delete dd.miss[id];
     if (ui.session[id]) ui.session[id].prevMiss = null;
+    returnToLap(id);
     const item = deck().items[id - 1];
     addLog({ type: 'unmiss', id, prev: m, text: `${item.word} を復習から外した(間違い${m.count}回)` });
     save();
@@ -673,10 +724,10 @@ window.KOTOBA_START = () => {
   }
   function go(delta) {
     if (!ui.order.length) return;
+    if (ui.shuffle === 'lap' && delta > 0) markDone(ui.order[ui.index]);
     if (ui.shuffle && delta > 0 && ui.index + delta >= ui.order.length) {
-      // シャッフルで最後まで行ったら、新しく混ぜて2周目へ
+      // 並びの最後まで来たら、まだ出ていない単語で混ぜ直す(全部出ていたら新しい周)
       buildOrder();
-      toast('1周しました！新しくシャッフルして次の周に入ります');
     } else {
       ui.index = (ui.index + delta + ui.order.length) % ui.order.length;
       ui.flipped = false;
@@ -780,8 +831,10 @@ window.KOTOBA_START = () => {
             <input type="number" inputmode="numeric" min="1" max="${d.items.length}" value="${end}" data-input="range-end">
             <small>/ 全${d.items.length}</small>
           </label>
-          <button class="chip ${ui.shuffle ? 'on' : ''}" data-action="shuffle">${ICON.shuffle}${ui.shuffle ? 'もう一度シャッフル' : 'シャッフル'}</button>
-          ${ui.shuffle ? '<button class="chip" data-action="unshuffle">番号順に戻す</button>' : ''}
+          <button class="chip ${!ui.shuffle ? 'on' : ''}" data-action="unshuffle">番号順</button>
+          <button class="chip ${ui.shuffle === 'lap' ? 'on' : ''}" data-action="shuffle">${ICON.shuffle}${ui.shuffle === 'lap' ? '残りをシャッフル' : '1周シャッフル'}</button>
+          <button class="chip ${ui.shuffle === 'free' ? 'on' : ''}" data-action="random">${ICON.shuffle}${ui.shuffle === 'free' ? 'もう一度ランダム' : 'ランダム'}</button>
+          ${ui.shuffle === 'lap' ? '<button class="chip" data-action="new-lap">1周をリセット</button>' : ''}
           <button class="chip" data-action="dir">${ICON.swap}${dir === 'front' ? `${L.word}→${L.meaning}` : `${L.meaning}→${L.word}`}</button>
         </div>
         <label class="filter">絞り込み ${filterSelect(ui.filter, 'filter')}</label>
@@ -832,8 +885,8 @@ window.KOTOBA_START = () => {
           <span>${ICON.eye}今日 <b>${(data().days[dayKey()] || { seen: [] }).seen.length}</b>語</span>
           <span class="streak">${ICON.flame}<b>${streakDays(d.id)}</b>日連続</span>
         </div>
-        <div class="pos" title="今の並びの中の位置"><i style="width:${Math.round((ui.index + 1) / ui.order.length * 100)}%"></i></div>
-        <div class="counter">${ui.index + 1} / ${ui.order.length}${sOk + sMiss ? `<span class="score">今日 <b class="ok">○${sOk}</b> <b class="ng">×${sMiss}</b></span>` : ''}</div>
+        <div class="pos" title="${ui.shuffle === 'lap' ? 'この周の進み具合' : '今の並びの中の位置'}"><i style="width:${ui.shuffle === 'lap' ? (lc => Math.round(lc.pos / Math.max(1, lc.total) * 100))(lapCount()) : Math.round((ui.index + 1) / ui.order.length * 100)}%"></i></div>
+        <div class="counter">${ui.shuffle === 'lap' ? (lc => `<span class="lap">この周</span> ${lc.pos} / ${lc.total}`)(lapCount()) : `${ui.index + 1} / ${ui.order.length}`}${sOk + sMiss ? `<span class="score">今日 <b class="ok">○${sOk}</b> <b class="ng">×${sMiss}</b></span>` : ''}</div>
         <div class="card ${ui.flipped ? 'flipped' : ''} ${ui.flash ? 'flash-' + ui.flash : ''}" data-action="flip">
           <div class="face front"><div class="watermark" aria-hidden="true">${esc(markChar(item, dir))}</div>${badges}${front}<div class="hint">タップでめくる</div></div>
           <div class="face back">${badges}${back}</div>
@@ -1232,10 +1285,21 @@ window.KOTOBA_START = () => {
         return;
       }
       case 'shuffle':
-        // 押すたびに、全体を新しく混ぜ直して1枚目から
-        ui.shuffle = true; stopSpeech(); buildOrder(); render(); onCardShown(); toast('新しくシャッフルしました'); return;
+        // まだ出ていない単語だけを混ぜ直す(出た単語は復習で)
+        { const was = ui.shuffle === 'lap'; ui.shuffle = 'lap'; stopSpeech(); buildOrder(); render(); onCardShown();
+          toast(`まだ出ていない${ui.order.length}語を${was ? '混ぜ直しました' : 'シャッフルしました'}`); }
+        return;
+      case 'random':
+        { const was = ui.shuffle === 'free'; ui.shuffle = 'free'; stopSpeech(); buildOrder(); render(); onCardShown();
+          toast(was ? '全部をもう一度混ぜました' : 'ランダム(1周とは関係なく全部から出します)'); }
+        return;
+      case 'new-lap':
+        ui.modal = { title: '1周をリセットしますか?', body: 'この周で「出た」記録を消して、全部の単語を混ぜ直します。★苦手・覚えた・復習の記録はそのままです。', ok: 'リセットする',
+          action: () => { placeOf().done = []; placeOf().back = []; ui.shuffle = 'lap'; buildOrder(); onCardShown(); toast('1周をリセットしました。最初からです'); } };
+        render(); return;
       case 'unshuffle':
-        ui.shuffle = false; stopSpeech(); buildOrder(item && item.id); render(); toast('番号順に戻しました'); return;
+        if (!ui.shuffle) return;
+        ui.shuffle = false; stopSpeech(); buildOrder(item && item.id); render(); toast('番号順にしました'); return;
       case 'dir':
         db.settings.dir = db.settings.dir === 'front' ? 'back' : 'front';
         save(); ui.flipped = false; render(); onCardShown(); return;
