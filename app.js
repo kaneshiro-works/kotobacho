@@ -119,6 +119,11 @@ window.KOTOBA_START = () => {
         ok: Math.max(p.ok || 0, q.ok || 0),
         miss: Math.max(p.miss || 0, q.miss || 0)
       };
+      if (p && (p.res || q.res)) {
+        const res = Object.assign({}, p.res || {}, q.res || {});
+        const vals = Object.values(res);
+        Object.assign(days[k], { res, ok: vals.filter(v => v === 'ok').length, miss: vals.filter(v => v === 'miss').length });
+      }
     });
     return { stars: u(a.stars, b.stars), learned: u(a.learned, b.learned), miss: pick(a.miss, b.miss), ok: pick(a.ok, b.ok), days, updatedAt: Date.now() };
   }
@@ -488,6 +493,9 @@ window.KOTOBA_START = () => {
       if (prev.prevOk) dd.ok[id] = prev.prevOk; else delete dd.ok[id];
       const day = dayOf(ui.deckId, prev.day);
       day[prev.result] = Math.max(0, day[prev.result] - 1);
+      day.res = day.res || {};
+      if (prev.prevRes) { day.res[id] = prev.prevRes; day[prev.prevRes] = (day[prev.prevRes] || 0) + 1; }
+      else delete day.res[id];
       delete ui.session[id];
       if (prev.result === result) { save(); return false; }  // 同じボタン = 判定の取り消し
     }
@@ -507,7 +515,13 @@ window.KOTOBA_START = () => {
       o.count++; o.last = now;
       dd.ok[id] = o;
     }
-    dayOf(ui.deckId)[result]++;
+    // 今日の○×は「単語ごとに今日最後に押した結果」で数える(同じ単語を2回数えない)
+    const day = dayOf(ui.deckId);
+    day.res = day.res || {};
+    entry.prevRes = day.res[id] || null;
+    if (entry.prevRes) day[entry.prevRes] = Math.max(0, (day[entry.prevRes] || 0) - 1);
+    day.res[id] = result;
+    day[result] = (day[result] || 0) + 1;
     ui.session[id] = entry;
     save();
     return true;
@@ -767,8 +781,8 @@ window.KOTOBA_START = () => {
         ${miss ? `<span class="b-miss">× ${miss.count}回</span>` : ''}
       </div>`;
     const judged = ui.session[item.id] && ui.session[item.id].result;
-    const sess = Object.values(ui.session);
-    const sOk = sess.filter(x => x.result === 'ok').length, sMiss = sess.length - sOk;
+    const td = data().days[dayKey()] || {};
+    const sOk = td.ok || 0, sMiss = td.miss || 0;
 
     return controls + `
       <section class="stage">
@@ -777,7 +791,7 @@ window.KOTOBA_START = () => {
           <span class="streak">${ICON.flame}<b>${streakDays(d.id)}</b>日連続</span>
         </div>
         <div class="pos" title="今の並びの中の位置"><i style="width:${Math.round((ui.index + 1) / ui.order.length * 100)}%"></i></div>
-        <div class="counter">${ui.index + 1} / ${ui.order.length}${sess.length ? `<span class="score">今回 <b class="ok">○${sOk}</b> <b class="ng">×${sMiss}</b></span>` : ''}</div>
+        <div class="counter">${ui.index + 1} / ${ui.order.length}${sOk + sMiss ? `<span class="score">今日 <b class="ok">○${sOk}</b> <b class="ng">×${sMiss}</b></span>` : ''}</div>
         <div class="card ${ui.flipped ? 'flipped' : ''} ${ui.flash ? 'flash-' + ui.flash : ''}" data-action="flip">
           <div class="face front"><div class="watermark" aria-hidden="true">${esc(markChar(item, dir))}</div>${badges}${front}<div class="hint">タップでめくる</div></div>
           <div class="face back">${badges}${back}</div>
