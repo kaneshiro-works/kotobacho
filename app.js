@@ -828,6 +828,14 @@ window.KOTOBA_START = () => {
     return deck().id === 'english' ? c.toUpperCase() : c;
   }
 
+  // ×で閉じたら、次に開くときは何も入っていない状態から
+  function closeSearch() {
+    ui.searchOpen = false;
+    ui.query = '';
+    ui.searchFilter = 'all';
+    render();
+  }
+
   function viewSearch() {
     const d = deck();
     const q = ui.query.trim().toLowerCase();
@@ -1209,7 +1217,7 @@ window.KOTOBA_START = () => {
         if (ui.tab === 'card') markSeen(current());
         return;
       case 'open-search': stopSpeech(); ui.searchOpen = true; render(); return;
-      case 'close-search': ui.searchOpen = false; render(); return;
+      case 'close-search': closeSearch(); return;
       case 'jump': jumpTo(Number(el.dataset.id)); return;
       case 'res-star': {
         const id = Number(el.dataset.id); const on = !isStar(id);
@@ -1292,7 +1300,7 @@ window.KOTOBA_START = () => {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       if (ui.modal) { ui.modal = null; render(); }
-      else if (ui.searchOpen) { ui.searchOpen = false; render(); }
+      else if (ui.searchOpen) closeSearch();
     }
   });
 
