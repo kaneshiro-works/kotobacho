@@ -291,7 +291,7 @@ window.KOTOBA_START = () => {
       if (firstPull) {
         ui.session = {};
         if (DECKS.some(d => d.id === db.activeDeck)) ui.deckId = db.activeDeck;
-        buildOrder();
+        restorePlace();
       }
       // 使っている途中なら、今のカードと並び順はそのまま(印や記録だけ新しくする)
       render();
@@ -455,6 +455,40 @@ window.KOTOBA_START = () => {
     const keep = keepId != null ? ids.indexOf(keepId) : -1;
     ui.index = keep >= 0 ? keep : 0;
     ui.flipped = false;
+    savePlace();
+  }
+
+  // 今の並び順と位置を単語帳ごとに保存(閉じても・別の端末でも続きから。シャッフルの1周が途中で変わらない)
+  function savePlace() {
+    db.settings.place = db.settings.place || {};
+    db.settings.place[ui.deckId] = {
+      filter: ui.filter,
+      shuffle: ui.shuffle,
+      order: ui.shuffle ? ui.order.slice() : null,
+      id: ui.order[ui.index] || null
+    };
+    save();
+  }
+  function restorePlace() {
+    const p = (db.settings.place || {})[ui.deckId];
+    if (!p) { ui.filter = 'all'; ui.shuffle = false; buildOrder(); return; }
+    ui.filter = p.filter || 'all';
+    ui.shuffle = !!p.shuffle;
+    if (ui.shuffle && Array.isArray(p.order)) {
+      const { start, end } = range();
+      const ok = new Set(deck().items.filter(it => it.id >= start && it.id <= end && passes(it, ui.filter)).map(it => it.id));
+      const order = p.order.filter(id => ok.has(id));
+      if (order.length) {
+        // 保存後に増えた単語があれば後ろに足す
+        const inOrder = new Set(order);
+        ok.forEach(id => { if (!inOrder.has(id)) order.push(id); });
+        ui.order = order;
+        ui.index = Math.max(0, order.indexOf(p.id));
+        ui.flipped = false;
+        return;
+      }
+    }
+    buildOrder(p.id);
   }
   const current = () => {
     const id = ui.order[ui.index];
@@ -639,8 +673,15 @@ window.KOTOBA_START = () => {
   }
   function go(delta) {
     if (!ui.order.length) return;
-    ui.index = (ui.index + delta + ui.order.length) % ui.order.length;
-    ui.flipped = false;
+    if (ui.shuffle && delta > 0 && ui.index + delta >= ui.order.length) {
+      // シャッフルで最後まで行ったら、新しく混ぜて2周目へ
+      buildOrder();
+      toast('1周しました！新しくシャッフルして次の周に入ります');
+    } else {
+      ui.index = (ui.index + delta + ui.order.length) % ui.order.length;
+      ui.flipped = false;
+      savePlace();
+    }
     render();
     onCardShown();
   }
@@ -653,6 +694,7 @@ window.KOTOBA_START = () => {
     } else {
       ui.index = ui.order.indexOf(id);
       ui.flipped = false;
+      savePlace();
     }
     ui.searchOpen = false;
     ui.tab = 'card';
@@ -1221,8 +1263,8 @@ window.KOTOBA_START = () => {
         if (el.dataset.id === ui.deckId) return;
         stopSpeech();
         ui.deckId = el.dataset.id; db.activeDeck = ui.deckId; save();
-        ui.filter = 'all'; ui.query = '';
-        buildOrder(); render();
+        ui.query = '';
+        restorePlace(); render();
         if (ui.tab === 'card') onCardShown();
         return;
       case 'tab':
@@ -1325,7 +1367,7 @@ window.KOTOBA_START = () => {
   DECKS.forEach(x => pruneDays(x.id));
   stampChanges(true);
   save();
-  buildOrder();
+  restorePlace();
   render();
   markSeen(current());
   cloudStart();
