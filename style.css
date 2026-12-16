@@ -94,14 +94,17 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .b-learned { color: var(--learned); font-weight: 700; }
 .face-label { font-size: 11px; letter-spacing: .15em; color: var(--muted); }
 .word { font-size: clamp(32px, 9vw, 46px); font-weight: 800; line-height: 1.2; word-break: break-word; }
-body[data-deck="kobun"] .word { font-family: var(--serif); font-weight: 700; }
+body[data-deck="kobun"] .word, body[data-deck="kobun330"] .word { font-family: var(--serif); font-weight: 700; }
 .reading { color: var(--accent); font-size: 15px; }
-.meaning { font-size: 20px; font-weight: 700; line-height: 1.6; }
+.meaning { font-size: 20px; font-weight: 700; line-height: 1.6; white-space: pre-line; }
+/* 古文単語330:訳語が長いので左寄せ・少し小さめ */
+body[data-deck="kobun330"] .meaning { font-size: 17px; text-align: left; }
+body[data-deck="kobun330"] .meaning.small { font-size: 14px; }
 .meaning.small { font-size: 15px; font-weight: 500; color: var(--muted); }
 .example { margin-top: 10px; width: 100%; text-align: left; background: var(--bg); border-radius: 12px; padding: 10px 12px; }
 .ex-head { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .1em; color: var(--muted); }
 .ex-text { font-size: 15px; margin-top: 4px; line-height: 1.6; }
-body[data-deck="kobun"] .ex-text { font-family: var(--serif); }
+body[data-deck="kobun"] .ex-text, body[data-deck="kobun330"] .ex-text { font-family: var(--serif); }
 .ex-note { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .mini { border: 0; background: transparent; padding: 2px; color: var(--accent); display: inline-flex; }
 .mini svg { width: 16px; height: 16px; }
@@ -219,7 +222,7 @@ body[data-deck="kobun"] .ex-text { font-family: var(--serif); }
 .res-main:hover { background: var(--bg); }
 .res-no { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .res-word { font-weight: 700; }
-body[data-deck="kobun"] .res-word { font-family: var(--serif); }
+body[data-deck="kobun"] .res-word, body[data-deck="kobun330"] .res-word { font-family: var(--serif); }
 .res-meaning { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .res-mark { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); color: #c8c2b8; font-weight: 700; }
 .res-mark.star.on { color: #fff; background: var(--star); border-color: var(--star); }
@@ -370,14 +373,14 @@ body {
   color: color-mix(in srgb, var(--accent) 9%, transparent);
   pointer-events: none; user-select: none;
 }
-body[data-deck="kobun"] .watermark { font-family: var(--serif); }
+body[data-deck="kobun"] .watermark, body[data-deck="kobun330"] .watermark { font-family: var(--serif); }
 /* 英単語:ノートの罫線、古文:青海波 */
 body[data-deck="english"] .face.front {
   background:
     repeating-linear-gradient(transparent 0 31px, color-mix(in srgb, var(--accent) 7%, transparent) 31px 32px),
     var(--paper);
 }
-body[data-deck="kobun"] .face.front {
+body[data-deck="kobun"] .face.front, body[data-deck="kobun330"] .face.front {
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20' viewBox='0 0 40 20'%3E%3Cg fill='none' stroke='%23c2410c' stroke-opacity='.10' stroke-width='1.2'%3E%3Cpath d='M0 20a20 20 0 0 1 40 0M6 20a14 14 0 0 1 28 0M12 20a8 8 0 0 1 16 0M-20 10a20 20 0 0 1 40 0M20 10a20 20 0 0 1 40 0'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 40px 20px repeat,
     var(--paper);
