@@ -1336,7 +1336,7 @@ window.KOTOBA_START = () => {
         stopSpeech(); ui.tab = el.dataset.id; render();
         if (ui.tab === 'card') markSeen(current());
         return;
-      case 'open-search': stopSpeech(); ui.searchOpen = true; render(); return;
+      case 'open-search': stopSpeech(); ui.query = ''; ui.searchFilter = 'all'; ui.searchOpen = true; render(); return;   // 毎回まっさらな状態で開く
       case 'close-search': closeSearch(); return;
       case 'jump': jumpTo(Number(el.dataset.id)); return;
       case 'res-star': {
