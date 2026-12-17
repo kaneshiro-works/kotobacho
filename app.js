@@ -19,7 +19,8 @@ window.KOTOBA_START = () => {
       reading: c[1] || '',
       meaning: c[2] || '',
       example: c[3] || '',
-      exampleNote: c[4] || ''
+      exampleNote: c[4] || '',
+      label: c[5] || ''          // 番号の代わりに出す名前(例: 「+α 12」)
     }))
   }));
   const app = document.getElementById('app');
@@ -837,6 +838,7 @@ window.KOTOBA_START = () => {
           ${ui.shuffle === 'lap' ? '<button class="chip" data-action="new-lap">1周をリセット</button>' : ''}
           <button class="chip" data-action="dir">${ICON.swap}${dir === 'front' ? `${L.word}→${L.meaning}` : `${L.meaning}→${L.word}`}</button>
         </div>
+        ${d.sections ? `<div class="row sections">${d.sections.map(sc => `<button class="chip ${start === sc.s && end === sc.e ? 'on' : ''}" data-action="block" data-s="${sc.s}" data-e="${sc.e}">${esc(sc.name)}</button>`).join('')}</div>` : ''}
         <label class="filter">絞り込み ${filterSelect(ui.filter, 'filter')}</label>
       </section>`;
 
@@ -870,7 +872,7 @@ window.KOTOBA_START = () => {
       : `${wordFace}<div class="meaning small">${esc(item.meaning)}</div>${exampleBlock}`;
 
     const badges = `<div class="badges">
-        <span class="no">No.${item.id}</span>
+        <span class="no">${item.label ? esc(item.label) : 'No.' + item.id}</span>
         ${star ? '<span class="b-star">★ 苦手</span>' : ''}
         ${learned ? '<span class="b-learned">✓ 覚えた</span>' : ''}
         ${miss ? `<span class="b-miss">× ${miss.count}回</span>` : ''}
@@ -972,7 +974,7 @@ window.KOTOBA_START = () => {
         ${hits.slice(0, LIMIT).map(it => `
           <li>
             <button class="res-main" data-action="jump" data-id="${it.id}">
-              <span class="res-no">${it.id}</span>
+              <span class="res-no">${it.label ? esc(it.label) : it.id}</span>
               <span class="res-word">${esc(it.word)}${deck().id === 'english' && it.reading ? `<small class="res-ipa">${esc(ipaText(it.reading))}</small>` : ''}</span>
               <span class="res-meaning">${missOf(it.id) ? `<em class="res-miss">×${missOf(it.id).count}</em>` : ''}${esc(it.meaning)}</span>
             </button>
@@ -1024,10 +1026,11 @@ window.KOTOBA_START = () => {
     const maxN = Math.max(1, ...recent.map(r => r.n));
 
     // ブロックごとの進み具合
-    const size = total <= 300 ? 20 : 100;
+    const size = (total <= 300 || d.sections) ? 20 : 100;
     const blocks = [];
-    for (let s = 1; s <= total; s += size) {
-      const e = Math.min(total, s + size - 1);
+    const secs = d.sections || [{ s: 1, e: total }];   // 項目(本編・+αなど)があれば、その中で区切る
+    for (const sec of secs) for (let s = sec.s; s <= sec.e; s += size) {
+      const e = Math.min(sec.e, s + size - 1);
       const cnt = e - s + 1;
       const l = dd.learned.filter(id => id >= s && id <= e).length;
       const st = dd.stars.filter(id => id >= s && id <= e).length;

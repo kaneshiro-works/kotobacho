@@ -401,3 +401,6 @@ body[data-deck="kobun"] .face.front, body[data-deck="kobun330"] .face.front {
 #app, #gate { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #app input, #app textarea, #gate input { -webkit-user-select: text; user-select: text; }
 .counter .lap { font-size: 12px; color: var(--muted, #888); margin-right: 2px; }
+.controls .sections { margin-top: 8px; }
+body[data-deck="kobun330"] .ex-text, body[data-deck="kobun330"] .ex-note { white-space: pre-line; }
+body[data-deck="kobun330"] .ex-note { font-size: 14px; }
