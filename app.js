@@ -413,11 +413,39 @@ window.KOTOBA_START = () => {
   const data = () => dataOf(ui.deckId);
   const isStar = id => data().stars.includes(id);
   const isLearned = id => data().learned.includes(id);
+  // 項目(本編・合格への+α など)があるデッキでは、範囲は1つの項目の中だけ(混ぜない)
+  const secIndexOf = id => { const sc = deck().sections || []; const i = sc.findIndex(x => id >= x.s && id <= x.e); return i < 0 ? 0 : i; };
   const range = () => {
     const r = db.settings.ranges[ui.deckId];
     const n = deck().items.length;
+    const sc = deck().sections;
+    if (sc) {
+      const sec = sc[r ? secIndexOf(Math.max(1, Math.min(r.start, n))) : 0];
+      if (!r) return { start: sec.s, end: sec.e };
+      const c = v => Math.max(sec.s, Math.min(v, sec.e));
+      return { start: c(r.start), end: c(r.end) };
+    }
     if (!r) return { start: 1, end: n };
     return { start: Math.max(1, Math.min(r.start, n)), end: Math.max(1, Math.min(r.end, n)) };
+  };
+  // 範囲を「全部」に戻す(項目があるデッキでは、id のある項目(なければ今の項目)の全部)
+  const resetRange = id => {
+    const sc = deck().sections;
+    if (!sc) { delete db.settings.ranges[ui.deckId]; return; }
+    const sec = sc[secIndexOf(id != null ? id : range().start)];
+    db.settings.ranges[ui.deckId] = { start: sec.s, end: sec.e };
+  };
+  // 今の項目の単語(項目がなければ全部)
+  const secItems = () => {
+    const sc = deck().sections;
+    if (!sc) return deck().items;
+    const sec = sc[secIndexOf(range().start)];
+    return deck().items.filter(it => it.id >= sec.s && it.id <= sec.e);
+  };
+  // 並び順・1周の記録をしまう場所(項目ごとに別。最初の項目は前からの場所のまま)
+  const placeKey = () => {
+    const i = deck().sections ? secIndexOf(range().start) : 0;
+    return i ? ui.deckId + ':' + i : ui.deckId;
   };
   const missOf = id => data().miss[id];
   const passes = (item, f) => {
@@ -440,7 +468,8 @@ window.KOTOBA_START = () => {
   // 1周の中で、もう出た単語(シャッフルで次へ進んだ単語)。閉じても別の端末でも続く
   function placeOf() {
     db.settings.place = db.settings.place || {};
-    return db.settings.place[ui.deckId] = db.settings.place[ui.deckId] || {};
+    const k = placeKey();
+    return db.settings.place[k] = db.settings.place[k] || {};
   }
   const lapDone = () => new Set(placeOf().done || []);
   function eligibleIds() {
@@ -506,7 +535,7 @@ window.KOTOBA_START = () => {
     save();
   }
   function restorePlace() {
-    const p = (db.settings.place || {})[ui.deckId];
+    const p = (db.settings.place || {})[placeKey()];
     if (!p || !p.filter && p.shuffle === undefined) { ui.filter = 'all'; ui.shuffle = false; buildOrder(); return; }
     ui.filter = p.filter || 'all';
     ui.shuffle = p.shuffle === true ? 'lap' : (p.shuffle || false);
@@ -740,9 +769,11 @@ window.KOTOBA_START = () => {
   function jumpTo(id) {
     if (!ui.order.includes(id)) {
       ui.filter = 'all';
-      delete db.settings.ranges[ui.deckId];
+      const before = placeKey();
+      resetRange(id);
       save();
-      buildOrder(id);
+      if (placeKey() !== before) { restorePlace(); if (ui.order.includes(id)) ui.index = ui.order.indexOf(id); else buildOrder(id); }
+      else buildOrder(id);
     } else {
       ui.index = ui.order.indexOf(id);
       ui.flipped = false;
@@ -838,7 +869,7 @@ window.KOTOBA_START = () => {
           ${ui.shuffle === 'lap' ? '<button class="chip" data-action="new-lap">1周をリセット</button>' : ''}
           <button class="chip" data-action="dir">${ICON.swap}${dir === 'front' ? `${L.word}→${L.meaning}` : `${L.meaning}→${L.word}`}</button>
         </div>
-        ${d.sections ? `<div class="row sections">${d.sections.map(sc => `<button class="chip ${start === sc.s && end === sc.e ? 'on' : ''}" data-action="block" data-s="${sc.s}" data-e="${sc.e}">${esc(sc.name)}</button>`).join('')}</div>` : ''}
+        ${d.sections ? `<div class="row sections">${d.sections.map(sc => `<button class="chip ${start >= sc.s && end <= sc.e ? 'on' : ''}" data-action="section" data-s="${sc.s}" data-e="${sc.e}">${esc(sc.name)}</button>`).join('')}</div>` : ''}
         <label class="filter">絞り込み ${filterSelect(ui.filter, 'filter')}</label>
       </section>`;
 
@@ -917,7 +948,7 @@ window.KOTOBA_START = () => {
   }
 
   function filterSelect(value, name) {
-    const count = f => deck().items.filter(it => passes(it, f)).length;
+    const count = f => secItems().filter(it => passes(it, f)).length;
     return `<select data-input="${name}">
       ${FILTER_GROUPS.map(([g, list]) => `<optgroup label="${esc(g)}">
         ${list.map(([id, label]) => `<option value="${id}" ${value === id ? 'selected' : ''}>${label}(${count(id)})</option>`).join('')}
@@ -1052,18 +1083,20 @@ window.KOTOBA_START = () => {
 
       <section class="panel">
         <h2>復習</h2>
+        ${d.sections ? `<div class="row sections">${d.sections.map(sc => { const r = range(); return `<button class="chip ${r.start >= sc.s && r.end <= sc.e ? 'on' : ''}" data-action="section" data-stay="1" data-s="${sc.s}" data-e="${sc.e}">${esc(sc.name)}</button>`; }).join('')}</div>
+        <p class="muted small">本編と「${esc(d.sections[d.sections.length - 1].name)}」は別々に復習します。上で切り替えてください。</p>` : ''}
         <p class="muted small">タップするとその単語でカード学習を始めます。</p>
         <h3 class="sub">★ 苦手を付けた単語</h3>
         <ul class="review">
           ${FILTER_GROUPS[1][1].map(([id, label]) => {
-            const n = d.items.filter(it => passes(it, id)).length;
+            const n = secItems().filter(it => passes(it, id)).length;
             return `<li><button data-action="filter-go" data-id="${id}" ${n ? '' : 'disabled'}><span>${label}</span><b class="b-starn">${n}</b></button></li>`;
           }).join('')}
         </ul>
         <h3 class="sub">「わからない」を押した単語(最後に押した時から)</h3>
         <ul class="review">
           ${FILTER_GROUPS[2][1].map(([id, label]) => {
-            const n = d.items.filter(it => passes(it, id)).length;
+            const n = secItems().filter(it => passes(it, id)).length;
             return `<li><button data-action="filter-go" data-id="${id}" ${n ? '' : 'disabled'}><span>${label}</span><b>${n}</b></button></li>`;
           }).join('')}
         </ul>
@@ -1307,7 +1340,7 @@ window.KOTOBA_START = () => {
         db.settings.dir = db.settings.dir === 'front' ? 'back' : 'front';
         save(); ui.flipped = false; render(); onCardShown(); return;
       case 'filter-go':
-        ui.filter = el.dataset.id; delete db.settings.ranges[ui.deckId]; save();
+        ui.filter = el.dataset.id; resetRange(); save();
         ui.tab = 'card'; buildOrder(); render(); onCardShown(); return;
       case 'auto':
         if (ui.auto) { stopAuto(); render(); }
@@ -1325,7 +1358,7 @@ window.KOTOBA_START = () => {
       }
       case 'unmiss': if (item) { removeMiss(item.id); render(); if (ui.flipped) setFlipped(true); toast('復習から外しました(設定の「操作の記録」から戻せます)'); } return;
       case 'reset-filter':
-        ui.filter = 'all'; delete db.settings.ranges[ui.deckId]; save(); buildOrder(); render(); return;
+        ui.filter = 'all'; resetRange(); save(); buildOrder(); render(); return;
       case 'deck':
         if (el.dataset.id === ui.deckId) return;
         stopSpeech();
@@ -1349,9 +1382,17 @@ window.KOTOBA_START = () => {
         el.classList.toggle('on'); return;
       }
       case 'res-learned': { const id = Number(el.dataset.id); setMark('learned', id, !isLearned(id)); el.classList.toggle('on'); return; }
-      case 'block':
+      case 'section':
+        // 項目を切り替える:その項目の続き(並び・1周の進み具合)から
+        stopSpeech();
         db.settings.ranges[ui.deckId] = { start: Number(el.dataset.s), end: Number(el.dataset.e) };
+        save(); if (!el.dataset.stay) ui.tab = 'card'; restorePlace(); render(); if (ui.tab === 'card') onCardShown(); return;
+      case 'block': {
+        const before = placeKey();
+        db.settings.ranges[ui.deckId] = { start: Number(el.dataset.s), end: Number(el.dataset.e) };
+        if (placeKey() !== before) restorePlace();
         save(); ui.filter = 'all'; ui.tab = 'card'; buildOrder(); render(); onCardShown(); return;
+      }
       case 'ask-reset':
         ui.modal = { title: `「${deck().name}」をリセットしますか?`, body: '★苦手・覚えた・判定・毎日の記録を消します。今の状態は自動で保存され、あとから戻せます。', ok: 'リセットする', danger: true, action: doReset };
         render(); return;
@@ -1407,14 +1448,23 @@ window.KOTOBA_START = () => {
   app.addEventListener('change', e => {
     const k = e.target.dataset.input;
     if (k === 'range-start' || k === 'range-end') {
-      const n = deck().items.length;
+      const d0 = deck();
+      const n = d0.items.length;
       const r = range();
       let v = Math.round(Number(e.target.value)) || 1;
       v = Math.max(1, Math.min(n, v));
+      const before = placeKey();
+      const other = k === 'range-start' ? r.end : r.start;   // 動かしていない側
       if (k === 'range-start') r.start = v; else r.end = v;
       if (r.start > r.end) [r.start, r.end] = [r.end, r.start];
+      if (d0.sections && secIndexOf(r.start) !== secIndexOf(r.end)) {   // 項目をまたぐ範囲は、今の項目の中に収める(混ぜない)
+        const sec = d0.sections[secIndexOf(other)];
+        r.start = Math.max(sec.s, Math.min(r.start, sec.e)); r.end = Math.max(sec.s, Math.min(r.end, sec.e));
+      }
       db.settings.ranges[ui.deckId] = r;
-      save(); stopSpeech(); buildOrder(); render(); onCardShown();
+      save(); stopSpeech();
+      if (placeKey() !== before) restorePlace(); else buildOrder();
+      render(); onCardShown();
     }
     if (k === 'filter') { ui.filter = e.target.value; stopSpeech(); buildOrder(); render(); onCardShown(); }
     if (k === 'search-filter') { ui.searchFilter = e.target.value; render(); }

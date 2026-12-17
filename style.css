@@ -404,3 +404,4 @@ body[data-deck="kobun"] .face.front, body[data-deck="kobun330"] .face.front {
 .controls .sections { margin-top: 8px; }
 body[data-deck="kobun330"] .ex-text, body[data-deck="kobun330"] .ex-note { white-space: pre-line; }
 body[data-deck="kobun330"] .ex-note { font-size: 14px; }
+.panel .sections { margin: 4px 0 6px; }
