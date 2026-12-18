@@ -803,11 +803,15 @@ window.KOTOBA_START = () => {
       save();
       if (placeKey() !== before) { restorePlace(); if (ui.order.includes(id)) ui.index = ui.order.indexOf(id); else buildOrder(id); }
       else buildOrder(id);
-    } else {
-      ui.index = ui.order.indexOf(id);
-      ui.flipped = false;
-      savePlace();
     }
+    if (ui.order[ui.index] !== id) {
+      // シャッフル中は並びを作り直すと選んだ単語が先頭にならない・1周で出た単語は並びに入っていない
+      // → 選んだ単語を今の位置に差し込んで、必ずその単語を出す(次へで元のカードに戻る)
+      const i = ui.order.indexOf(id);
+      if (i >= 0) ui.index = i; else ui.order.splice(ui.index, 0, id);
+    }
+    ui.flipped = false;
+    savePlace();
     ui.searchOpen = false;
     ui.tab = 'card';
     render();
