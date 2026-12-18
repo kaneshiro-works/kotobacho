@@ -285,8 +285,12 @@ window.KOTOBA_START = () => {
 
     db.owner = cloud.uid;
     const firstPull = !cloud.pulledOnce;
+    // アカウントの記録と合わせたあとで、1周の記録の修復を1回だけ(別の端末の記録も入った状態で)
+    const repaired = firstPull && repairLapOnce();
+    if (repaired) changed = true;
     cloud.pulledOnce = true;
     stampChanges(true);
+    if (repaired) db.metaUpdatedAt = Date.now();   // 直した記録をWebにも送る
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {}
     if (changed) {
       if (firstPull) {
@@ -494,9 +498,17 @@ window.KOTOBA_START = () => {
       const done = lapDone();
       let rest = ids.filter(id => !done.has(id));
       if (!rest.length && ids.length) {
-        placeOf().done = [];
-        rest = ids.slice();
-        if (done.size) setTimeout(() => toast('1周しました！新しい周に入ります'), 0);
+        if (ui.filter !== 'all') {
+          // 絞り込み(間違えた単語・★苦手など)の単語が全部もう出ていても、周の記録は消さない。
+          // (前はここで周の記録を全部消していて、復習のたびに1周が最初に戻っていた)
+          rest = ids.slice();
+        } else {
+          // 今の範囲の単語が全部出た → その範囲の分だけ新しい周に(範囲の外の記録は残す)
+          const inRange = new Set(ids);
+          placeOf().done = (placeOf().done || []).filter(id => !inRange.has(id));
+          rest = ids.slice();
+          if (done.size) setTimeout(() => toast('1周しました！新しい周に入ります'), 0);
+        }
       }
       ids = shuffled(rest);
       keepId = null;
@@ -533,6 +545,23 @@ window.KOTOBA_START = () => {
       id: ui.order[ui.index] || null
     });
     save();
+  }
+  // 2026-12-18 修正前の不具合(復習の絞り込みで1周の記録が消えた)の分を、今までに出た単語から1回だけ戻す
+  function repairLapOnce() {
+    db.settings.lapRepair = db.settings.lapRepair || {};
+    if (db.settings.lapRepair.english) return false;
+    const d = db.decks.english;
+    if (!d || !d.days) return false;
+    const seen = new Set();
+    Object.values(d.days).forEach(day => (day.seen || []).forEach(id => seen.add(id)));
+    db.settings.place = db.settings.place || {};
+    const p = db.settings.place.english = db.settings.place.english || {};
+    const done = new Set(p.done || []);
+    seen.forEach(id => done.add(id));
+    p.done = [...done];
+    if (Array.isArray(p.order)) p.order = p.order.filter(id => !seen.has(id) || id === p.id);
+    db.settings.lapRepair.english = Date.now();
+    return true;
   }
   function restorePlace() {
     const p = (db.settings.place || {})[placeKey()];
