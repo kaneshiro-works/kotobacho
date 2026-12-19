@@ -475,7 +475,20 @@ window.KOTOBA_START = () => {
     const k = placeKey();
     return db.settings.place[k] = db.settings.place[k] || {};
   }
-  const lapDone = () => new Set(placeOf().done || []);
+  const rangeTag = () => { const r = range(); return r.start + '-' + r.end; };
+  // 絞り込み(間違えた単語・★苦手など)の中だけの周。絞り込みか範囲が変わったら1周目から
+  function subLap() {
+    const p = placeOf();
+    const tag = ui.filter + '|' + rangeTag();
+    if (!p.sub || p.sub.tag !== tag) p.sub = { tag, lap: 1, done: [] };
+    return p.sub;
+  }
+  const lapDone = () => new Set(ui.filter !== 'all' ? subLap().done : (placeOf().done || []));
+  // 今が何周目か
+  function lapNo() {
+    if (ui.filter !== 'all') return subLap().lap || 1;
+    return ((placeOf().laps || {})[rangeTag()]) || 1;
+  }
   function eligibleIds() {
     const { start, end } = range();
     return deck().items
@@ -498,17 +511,22 @@ window.KOTOBA_START = () => {
       const done = lapDone();
       let rest = ids.filter(id => !done.has(id));
       if (!rest.length && ids.length) {
+        let n;
         if (ui.filter !== 'all') {
-          // 絞り込み(間違えた単語・★苦手など)の単語が全部もう出ていても、周の記録は消さない。
-          // (前はここで周の記録を全部消していて、復習のたびに1周が最初に戻っていた)
-          rest = ids.slice();
+          // 絞り込みの単語が全部出た → 絞り込みの中だけ次の周へ(全体の周の記録は消さない)
+          const sub = subLap();
+          sub.done = [];
+          n = sub.lap = (sub.lap || 1) + 1;
         } else {
-          // 今の範囲の単語が全部出た → その範囲の分だけ新しい周に(範囲の外の記録は残す)
+          // 今の範囲の単語が全部出た → その範囲の分だけ次の周に(範囲の外の記録は残す)
           const inRange = new Set(ids);
-          placeOf().done = (placeOf().done || []).filter(id => !inRange.has(id));
-          rest = ids.slice();
-          if (done.size) setTimeout(() => toast('1周しました！新しい周に入ります'), 0);
+          const p = placeOf();
+          p.done = (p.done || []).filter(id => !inRange.has(id));
+          p.laps = p.laps || {};
+          n = p.laps[rangeTag()] = (p.laps[rangeTag()] || 1) + 1;
         }
+        rest = ids.slice();
+        if (done.size) setTimeout(() => toast(`${n - 1}周目が終わりました！${n}周目に入ります`), 0);
       }
       ids = shuffled(rest);
       keepId = null;
@@ -526,6 +544,7 @@ window.KOTOBA_START = () => {
     if (p.back && p.back.includes(id)) { p.back = p.back.filter(x => x !== id); return; }
     p.done = p.done || [];
     if (!p.done.includes(id)) p.done.push(id);
+    if (ui.filter !== 'all') { const sub = subLap(); if (!sub.done.includes(id)) sub.done.push(id); }
   }
   // 周の進み具合(出た数+今のカード / 全体)
   function lapCount() {
@@ -568,6 +587,11 @@ window.KOTOBA_START = () => {
     if (!p || !p.filter && p.shuffle === undefined) { ui.filter = 'all'; ui.shuffle = false; buildOrder(); return; }
     ui.filter = p.filter || 'all';
     ui.shuffle = p.shuffle === true ? 'lap' : (p.shuffle || false);
+    if (p.sub === undefined && ui.filter !== 'all' && ui.shuffle === 'lap') {
+      // 絞り込みの周を入れる前から絞り込み中だった人は、今までの続き(全体の周で出た単語)から
+      const ids = new Set(eligibleIds());
+      p.sub = { tag: ui.filter + '|' + rangeTag(), lap: 1, done: (p.done || []).filter(id => ids.has(id)) };
+    }
     if (ui.shuffle && Array.isArray(p.order)) {
       const ok = new Set(eligibleIds());
       const done = ui.shuffle === 'lap' ? lapDone() : new Set();
@@ -664,6 +688,7 @@ window.KOTOBA_START = () => {
   function returnToLap(id) {
     const p = placeOf();
     if (p.done) p.done = p.done.filter(x => x !== id);
+    if (p.sub && p.sub.done) p.sub.done = p.sub.done.filter(x => x !== id);
     if (ui.order[ui.index] === id) {
       // 今見ているカードなら、次へ進んでも「出た」にしない
       p.back = (p.back || []).filter(x => x !== id).concat(id);
@@ -952,7 +977,7 @@ window.KOTOBA_START = () => {
           <span class="streak">${ICON.flame}<b>${streakDays(d.id)}</b>日連続</span>
         </div>
         <div class="pos" title="${ui.shuffle === 'lap' ? 'この周の進み具合' : '今の並びの中の位置'}"><i style="width:${ui.shuffle === 'lap' ? (lc => Math.round(lc.pos / Math.max(1, lc.total) * 100))(lapCount()) : Math.round((ui.index + 1) / ui.order.length * 100)}%"></i></div>
-        <div class="counter">${ui.shuffle === 'lap' ? (lc => `<span class="lap">この周</span> ${lc.pos} / ${lc.total}`)(lapCount()) : `${ui.index + 1} / ${ui.order.length}`}${sOk + sMiss ? `<span class="score">今日 <b class="ok">○${sOk}</b> <b class="ng">×${sMiss}</b></span>` : ''}</div>
+        <div class="counter">${ui.shuffle === 'lap' ? (lc => `<span class="lap">${lapNo()}周目</span> ${lc.pos} / ${lc.total}`)(lapCount()) : `${ui.index + 1} / ${ui.order.length}`}${sOk + sMiss ? `<span class="score">今日 <b class="ok">○${sOk}</b> <b class="ng">×${sMiss}</b></span>` : ''}</div>
         <div class="card ${ui.flipped ? 'flipped' : ''} ${ui.flash ? 'flash-' + ui.flash : ''}" data-action="flip">
           <div class="face front"><div class="watermark" aria-hidden="true">${esc(markChar(item, dir))}</div>${badges}${front}<div class="hint">タップでめくる</div></div>
           <div class="face back">${badges}${back}</div>
@@ -1364,7 +1389,7 @@ window.KOTOBA_START = () => {
         return;
       case 'new-lap':
         ui.modal = { title: '1周をリセットしますか?', body: 'この周で「出た」記録を消して、全部の単語を混ぜ直します。★苦手・覚えた・復習の記録はそのままです。', ok: 'リセットする',
-          action: () => { placeOf().done = []; placeOf().back = []; ui.shuffle = 'lap'; buildOrder(); onCardShown(); toast('1周をリセットしました。最初からです'); } };
+          action: () => { placeOf().done = []; placeOf().back = []; placeOf().laps = {}; if (placeOf().sub) placeOf().sub = { tag: '', lap: 1, done: [] }; ui.shuffle = 'lap'; buildOrder(); onCardShown(); toast('1周をリセットしました。最初からです'); } };
         render(); return;
       case 'unshuffle':
         if (!ui.shuffle) return;
