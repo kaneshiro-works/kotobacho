@@ -875,7 +875,6 @@ window.KOTOBA_START = () => {
     flame: '<svg viewBox="0 0 24 24"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z"/></svg>',
     eye: '<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
     shuffle: '<svg viewBox="0 0 24 24"><path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>',
-    swap: '<svg viewBox="0 0 24 24"><path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/></svg>'
   };
 
   // ───────── 描画 ─────────
@@ -929,7 +928,7 @@ window.KOTOBA_START = () => {
           <button class="chip ${ui.shuffle === 'lap' ? 'on' : ''}" data-action="shuffle">${ICON.shuffle}${ui.shuffle === 'lap' ? '残りをシャッフル' : '1周シャッフル'}</button>
           <button class="chip ${ui.shuffle === 'free' ? 'on' : ''}" data-action="random">${ICON.shuffle}${ui.shuffle === 'free' ? 'もう一度、完全ランダム' : 'ランダム'}</button>
           ${ui.shuffle === 'lap' ? '<button class="chip" data-action="new-lap">1周をリセット</button>' : ''}
-          <button class="chip" data-action="dir">${ICON.swap}${dir === 'front' ? `${L.word}→${L.meaning}` : `${L.meaning}→${L.word}`}</button>
+          <button class="chip" data-action="dir">${dir === 'front' ? `${L.word}→${L.meaning}` : `${L.meaning}→${L.word}`}</button>
         </div>
         ${d.sections ? `<div class="row sections">${d.sections.map(sc => `<button class="chip ${start >= sc.s && end <= sc.e ? 'on' : ''}" data-action="section" data-s="${sc.s}" data-e="${sc.e}">${esc(sc.name)}</button>`).join('')}</div>` : ''}
         <label class="filter">絞り込み ${filterSelect(ui.filter, 'filter')}</label>
