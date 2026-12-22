@@ -927,7 +927,7 @@ window.KOTOBA_START = () => {
           </label>
           <button class="chip ${!ui.shuffle ? 'on' : ''}" data-action="unshuffle">番号順</button>
           <button class="chip ${ui.shuffle === 'lap' ? 'on' : ''}" data-action="shuffle">${ICON.shuffle}${ui.shuffle === 'lap' ? '残りをシャッフル' : '1周シャッフル'}</button>
-          <button class="chip ${ui.shuffle === 'free' ? 'on' : ''}" data-action="random">${ICON.shuffle}${ui.shuffle === 'free' ? 'もう一度ランダム' : 'ランダム'}</button>
+          <button class="chip ${ui.shuffle === 'free' ? 'on' : ''}" data-action="random">${ICON.shuffle}${ui.shuffle === 'free' ? 'もう一度、完全ランダム' : 'ランダム'}</button>
           ${ui.shuffle === 'lap' ? '<button class="chip" data-action="new-lap">1周をリセット</button>' : ''}
           <button class="chip" data-action="dir">${ICON.swap}${dir === 'front' ? `${L.word}→${L.meaning}` : `${L.meaning}→${L.word}`}</button>
         </div>
