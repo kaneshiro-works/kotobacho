@@ -763,6 +763,7 @@ window.KOTOBA_START = () => {
 
   // ───────── 自動読み上げ ─────────
   // 今の向き(英→日 / 日→英)の順に「表を読む → めくる → 裏を読む → 次へ」をくり返す
+  // 英→日(古文は 古語→訳)の向きでは、意味のあとに単語をもう一度読んでから次へ進む
   let autoToken = 0;
   let autoTimer = null;
   function stopAuto() {
@@ -778,9 +779,14 @@ window.KOTOBA_START = () => {
     const item = current();
     if (!item) { stopAuto(); return; }
     const alive = () => t === autoToken && ui.auto;
-    const readBack = () => speakSide(item, true, () => {
+    const next = () => {
       if (!alive()) return;
       autoTimer = setTimeout(() => { if (alive()) go(1); }, 1000);
+    };
+    const readBack = () => speakSide(item, true, () => {
+      if (!alive()) return;
+      if (showsWord(true)) { next(); return; }   // 日→英は単語で終わっているのでそのまま次へ
+      autoTimer = setTimeout(() => { if (alive()) speakWord(item, next); }, 700);
     });
     if (ui.flipped) { readBack(); return; }
     speakSide(item, false, () => {
