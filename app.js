@@ -762,8 +762,7 @@ window.KOTOBA_START = () => {
   function stopSpeech() { stopAuto(); }
 
   // ───────── 自動読み上げ ─────────
-  // 今の向き(英→日 / 日→英)の順に「表を読む → めくる → 裏を読む → 次へ」をくり返す
-  // 英→日(古文は 古語→訳)の向きでは、意味のあとに単語をもう一度読んでから次へ進む
+  // 今の向き(英→日 / 日→英)の順に「表を読む → めくる → 裏を読む → 表をもう一度読む → 次へ」をくり返す
   let autoToken = 0;
   let autoTimer = null;
   function stopAuto() {
@@ -785,8 +784,7 @@ window.KOTOBA_START = () => {
     };
     const readBack = () => speakSide(item, true, () => {
       if (!alive()) return;
-      if (showsWord(true)) { next(); return; }   // 日→英は単語で終わっているのでそのまま次へ
-      autoTimer = setTimeout(() => { if (alive()) speakWord(item, next); }, 700);
+      autoTimer = setTimeout(() => { if (alive()) speakSide(item, false, next); }, 700);
     });
     if (ui.flipped) { readBack(); return; }
     speakSide(item, false, () => {
