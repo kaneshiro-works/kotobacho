@@ -405,3 +405,8 @@ body[data-deck="kobun"] .face.front, body[data-deck="kobun330"] .face.front {
 body[data-deck="kobun330"] .ex-text, body[data-deck="kobun330"] .ex-note { white-space: pre-line; }
 body[data-deck="kobun330"] .ex-note { font-size: 14px; }
 .panel .sections { margin: 4px 0 6px; }
+
+/* 検索から別で開いた単語 */
+.peek { margin-bottom: 12px; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 6%, white); }
+.peek p { margin: 0; font-size: 13px; }
+.peek-btns { display: flex; flex-wrap: wrap; gap: 8px; }
