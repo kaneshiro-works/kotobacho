@@ -383,6 +383,7 @@ window.KOTOBA_START = () => {
     order: [],
     index: 0,
     flipped: false,
+    peek: null,             // 検索から別で開いている単語 { id, flipped: 元のカードがめくってあったか }
     searchOpen: false,
     query: '',
     searchFilter: 'all',
@@ -447,8 +448,8 @@ window.KOTOBA_START = () => {
     return deck().items.filter(it => it.id >= sec.s && it.id <= sec.e);
   };
   // 並び順・1周の記録をしまう場所(項目ごとに別。最初の項目は前からの場所のまま)
-  const placeKey = () => {
-    const i = deck().sections ? secIndexOf(range().start) : 0;
+  const placeKey = (id = range().start) => {
+    const i = deck().sections ? secIndexOf(id) : 0;
     return i ? ui.deckId + ':' + i : ui.deckId;
   };
   const missOf = id => data().miss[id];
@@ -470,9 +471,9 @@ window.KOTOBA_START = () => {
   };
 
   // 1周の中で、もう出た単語(シャッフルで次へ進んだ単語)。閉じても別の端末でも続く
-  function placeOf() {
+  function placeOf(id) {
     db.settings.place = db.settings.place || {};
-    const k = placeKey();
+    const k = placeKey(id);
     return db.settings.place[k] = db.settings.place[k] || {};
   }
   const rangeTag = () => { const r = range(); return r.start + '-' + r.end; };
@@ -501,6 +502,7 @@ window.KOTOBA_START = () => {
   };
 
   function buildOrder(keepId) {
+    ui.peek = null;
     let ids = eligibleIds();
     if (ui.shuffle === 'free') {
       // ランダム:1周は関係なく、全部を混ぜる
@@ -583,6 +585,7 @@ window.KOTOBA_START = () => {
     return true;
   }
   function restorePlace() {
+    ui.peek = null;
     const p = (db.settings.place || {})[placeKey()];
     if (!p || !p.filter && p.shuffle === undefined) { ui.filter = 'all'; ui.shuffle = false; buildOrder(); return; }
     ui.filter = p.filter || 'all';
@@ -613,7 +616,7 @@ window.KOTOBA_START = () => {
     buildOrder(p.id);
   }
   const current = () => {
-    const id = ui.order[ui.index];
+    const id = ui.peek ? ui.peek.id : ui.order[ui.index];
     return id ? deck().items[id - 1] : null;
   };
 
@@ -686,7 +689,7 @@ window.KOTOBA_START = () => {
   // 復習から外した単語は、今の周にもう一度出す
   // (今の並びの最後まで行って混ぜ直すとき、まだ出ていない単語と一緒にもう一度出る)
   function returnToLap(id) {
-    const p = placeOf();
+    const p = placeOf(id);   // 検索から開いた単語は、今と別の項目のことがある
     if (p.done) p.done = p.done.filter(x => x !== id);
     if (p.sub && p.sub.done) p.sub.done = p.sub.done.filter(x => x !== id);
     if (ui.order[ui.index] === id) {
@@ -811,6 +814,7 @@ window.KOTOBA_START = () => {
     if (ui.auto) runAuto();
   }
   function go(delta) {
+    if (ui.peek) { closePeek(); return; }   // 別で開いた単語の次は、元のカード
     if (!ui.order.length) return;
     if (ui.shuffle === 'lap' && delta > 0) markDone(ui.order[ui.index]);
     if (ui.shuffle && delta > 0 && ui.index + delta >= ui.order.length) {
@@ -824,7 +828,26 @@ window.KOTOBA_START = () => {
     render();
     onCardShown();
   }
-  function jumpTo(id) {
+  // 検索で選んだ単語を、今の並び(シャッフル・位置・範囲・絞り込み)に触らずに別で開く
+  function openPeek(id) {
+    const same = ui.order[ui.index] === id;
+    ui.peek = same ? null : { id, flipped: ui.peek ? ui.peek.flipped : ui.flipped };
+    ui.flipped = false;
+    ui.searchOpen = false;
+    ui.tab = 'card';
+    render();
+    onCardShown();
+  }
+  // 別で開いた単語を閉じて、元のカードに戻る(めくってあったら、めくったまま)
+  function closePeek() {
+    ui.flipped = ui.peek.flipped;
+    ui.peek = null;
+    render();
+    onCardShown();
+  }
+  // 番号順のとき:別で開いた単語の所へ移って、そこから続ける
+  function continueFrom(id) {
+    ui.peek = null;
     if (!ui.order.includes(id)) {
       ui.filter = 'all';
       const before = placeKey();
@@ -834,15 +857,13 @@ window.KOTOBA_START = () => {
       else buildOrder(id);
     }
     if (ui.order[ui.index] !== id) {
-      // シャッフル中は並びを作り直すと選んだ単語が先頭にならない・1周で出た単語は並びに入っていない
-      // → 選んだ単語を今の位置に差し込んで、必ずその単語を出す(次へで元のカードに戻る)
+      // 移った先の項目(合格への+α など)がシャッフル中だと、選んだ単語が先頭にならない・並びに入っていないことがある
+      // → 今の位置に差し込んで、必ずその単語を出す
       const i = ui.order.indexOf(id);
       if (i >= 0) ui.index = i; else ui.order.splice(ui.index, 0, id);
     }
     ui.flipped = false;
     savePlace();
-    ui.searchOpen = false;
-    ui.tab = 'card';
     render();
     onCardShown();
   }
@@ -915,7 +936,15 @@ window.KOTOBA_START = () => {
     const dir = db.settings.dir;
     const L = d.labels;
 
-    const controls = `
+    // 検索から別で開いているときは、並びを変えるボタンの代わりに「戻る」を出す
+    const controls = ui.peek ? `
+      <section class="peek">
+        <p>さがした単語を別で開いています。元の${ui.shuffle ? 'シャッフル' : '並び'}はそのままです。</p>
+        <div class="peek-btns">
+          <button class="btn on" data-action="peek-back">${ICON.prev}元のカードに戻る</button>
+          ${ui.shuffle ? '' : '<button class="btn ghost" data-action="peek-continue">ここから番号順で続ける</button>'}
+        </div>
+      </section>` : `
       <section class="controls">
         <div class="row">
           <label class="range">範囲
@@ -973,14 +1002,16 @@ window.KOTOBA_START = () => {
     const td = data().days[dayKey()] || {};
     const sOk = td.ok || 0, sMiss = td.miss || 0;
 
+    const score = sOk + sMiss ? `<span class="score">今日 <b class="ok">○${sOk}</b> <b class="ng">×${sMiss}</b></span>` : '';
+
     return controls + `
       <section class="stage">
         <div class="today">
           <span>${ICON.eye}今日 <b>${(data().days[dayKey()] || { seen: [] }).seen.length}</b>語</span>
           <span class="streak">${ICON.flame}<b>${streakDays(d.id)}</b>日連続</span>
         </div>
-        <div class="pos" title="${ui.shuffle === 'lap' ? 'この周の進み具合' : '今の並びの中の位置'}"><i style="width:${ui.shuffle === 'lap' ? (lc => Math.round(lc.pos / Math.max(1, lc.total) * 100))(lapCount()) : Math.round((ui.index + 1) / ui.order.length * 100)}%"></i></div>
-        <div class="counter">${ui.shuffle === 'lap' ? (lc => `<span class="lap">${lapNo()}周目</span> ${lc.pos} / ${lc.total}`)(lapCount()) : `${ui.index + 1} / ${ui.order.length}`}${sOk + sMiss ? `<span class="score">今日 <b class="ok">○${sOk}</b> <b class="ng">×${sMiss}</b></span>` : ''}</div>
+        ${ui.peek ? (score ? `<div class="counter">${score}</div>` : '') : `<div class="pos" title="${ui.shuffle === 'lap' ? 'この周の進み具合' : '今の並びの中の位置'}"><i style="width:${ui.shuffle === 'lap' ? (lc => Math.round(lc.pos / Math.max(1, lc.total) * 100))(lapCount()) : Math.round((ui.index + 1) / ui.order.length * 100)}%"></i></div>
+        <div class="counter">${ui.shuffle === 'lap' ? (lc => `<span class="lap">${lapNo()}周目</span> ${lc.pos} / ${lc.total}`)(lapCount()) : `${ui.index + 1} / ${ui.order.length}`}${score}</div>`}
         <div class="card ${ui.flipped ? 'flipped' : ''} ${ui.flash ? 'flash-' + ui.flash : ''}" data-action="flip">
           <div class="face front"><div class="watermark" aria-hidden="true">${esc(markChar(item, dir))}</div>${badges}${front}<div class="hint">タップでめくる</div></div>
           <div class="face back">${badges}${back}</div>
@@ -989,7 +1020,7 @@ window.KOTOBA_START = () => {
           <button class="jb ng ${judged === 'miss' ? 'on' : ''}" data-action="judge" data-r="miss">× わからない</button>
           <button class="jb ok ${judged === 'ok' ? 'on' : ''}" data-action="judge" data-r="ok">○ わかった</button>
         </div>
-        <p class="judge-note">${judged ? 'もう一度押すと判定を取り消せます' : '判定は押さなくても「次へ」で進めます'}</p>
+        <p class="judge-note">${judged ? 'もう一度押すと判定を取り消せます' : ui.peek ? '判定を押すと、元のカードに戻ります' : '判定は押さなくても「次へ」で進めます'}</p>
         ${miss ? `<div class="miss-info">復習リストに入っています(間違い${miss.count}回・最後は${ago(miss.last)})
           <button class="btn small ghost" data-action="unmiss">復習から外す</button></div>` : ''}
         <div class="marks">
@@ -997,9 +1028,9 @@ window.KOTOBA_START = () => {
           <button class="mark learned ${learned ? 'on' : ''}" data-action="learned">✓ 覚えた</button>
         </div>
         <div class="nav">
-          <button class="round" data-action="prev" title="前へ">${ICON.prev}</button>
+          ${ui.peek ? '' : `<button class="round" data-action="prev" title="前へ">${ICON.prev}</button>`}
           <button class="round" data-action="speak" title="読み上げ">${ICON.speaker}</button>
-          <button class="round primary" data-action="next" title="次へ">${ICON.next}</button>
+          ${ui.peek ? `<button class="btn on" data-action="peek-back">${ICON.prev}元のカードに戻る</button>` : `<button class="round primary" data-action="next" title="次へ">${ICON.next}</button>`}
         </div>
         <div class="auto">
           <button class="btn ${ui.auto ? 'on' : ''}" data-action="auto">${ui.auto ? ICON.pause + '自動読み上げを止める' : ICON.play + '自動読み上げ'}</button>
@@ -1061,7 +1092,7 @@ window.KOTOBA_START = () => {
   function resultsHTML(hits) {
     const LIMIT = 300;
     if (!hits.length) return '<p class="muted pad">見つかりませんでした</p>';
-    return `<p class="muted count">${hits.length}件${hits.length > LIMIT ? `(先頭${LIMIT}件を表示)` : ''}・タップでそのカードへ</p>
+    return `<p class="muted count">${hits.length}件${hits.length > LIMIT ? `(先頭${LIMIT}件を表示)` : ''}・タップで別に開く(今の並びはそのまま)</p>
       <ul class="results">
         ${hits.slice(0, LIMIT).map(it => `
           <li>
@@ -1435,7 +1466,9 @@ window.KOTOBA_START = () => {
         return;
       case 'open-search': stopSpeech(); ui.query = ''; ui.searchFilter = 'all'; ui.searchOpen = true; render(); return;   // 毎回まっさらな状態で開く
       case 'close-search': closeSearch(); return;
-      case 'jump': jumpTo(Number(el.dataset.id)); return;
+      case 'jump': openPeek(Number(el.dataset.id)); return;
+      case 'peek-back': if (ui.peek) { stopSpeech(); closePeek(); } return;
+      case 'peek-continue': if (ui.peek) { stopSpeech(); continueFrom(ui.peek.id); } return;
       case 'res-star': {
         const id = Number(el.dataset.id); const on = !isStar(id);
         setMark('star', id, on);
