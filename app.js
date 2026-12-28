@@ -1390,17 +1390,10 @@ window.KOTOBA_START = () => {
         return;
       case 'star':
         if (!item) return;
-        {
-          const on = !isStar(item.id);
-          setMark('star', item.id, on);
-          // ★苦手を付けたら「わからない」も押したことにする
-          if (on && !(ui.session[item.id] && ui.session[item.id].result === 'miss')) judge(item.id, 'miss');
-          if (on) ui.flash = 'miss';
-          render();
-          if (ui.flipped) setFlipped(true);
-          // 付けたときは次のカードへ(外したときはそのまま)
-          if (on) setTimeout(() => { if (current() === item) go(1); }, 350);
-        }
+        // 印を付けるだけ。「わからない」の判定には触らず、次のカードにも進まない
+        setMark('star', item.id, !isStar(item.id));
+        render();
+        if (ui.flipped) setFlipped(true);
         return;
       case 'learned': {
         if (!item) return;
@@ -1409,7 +1402,6 @@ window.KOTOBA_START = () => {
         if (on) ui.flash = 'ok';
         render();
         if (ui.flipped) setFlipped(true);
-        if (on) setTimeout(() => { if (current() === item) go(1); }, 350);
         return;
       }
       case 'shuffle':
@@ -1470,9 +1462,8 @@ window.KOTOBA_START = () => {
       case 'peek-back': if (ui.peek) { stopSpeech(); closePeek(); } return;
       case 'peek-continue': if (ui.peek) { stopSpeech(); continueFrom(ui.peek.id); } return;
       case 'res-star': {
-        const id = Number(el.dataset.id); const on = !isStar(id);
-        setMark('star', id, on);
-        if (on && !(ui.session[id] && ui.session[id].result === 'miss')) judge(id, 'miss');
+        const id = Number(el.dataset.id);
+        setMark('star', id, !isStar(id));
         el.classList.toggle('on'); return;
       }
       case 'res-learned': { const id = Number(el.dataset.id); setMark('learned', id, !isLearned(id)); el.classList.toggle('on'); return; }
